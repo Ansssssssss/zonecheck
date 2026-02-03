@@ -1,0 +1,50 @@
+#!/bin/bash
+
+domain="$1"
+
+if [ -z "$domain" ]; then
+    echo "Usage: zonecheck <domain>"
+    exit 1
+fi
+
+echo "[STEP 1] Finding Name Servers for $domain"
+
+nameservers=$(dig NS "$domain" +short)
+
+if [ -z "$nameservers" ]; then
+    echo "No name servers found."
+    exit 1
+fi
+
+for ns in $nameservers; do
+    echo "  • $ns"
+done
+
+echo
+echo "[STEP 2] Testing Zone Transfer (AXFR)"
+
+vulnerable=false
+
+for ns in $nameservers; do
+    echo -n "[*] Testing $ns → "
+
+    axfr_output=$(dig AXFR "$domain" @"$ns" +time=5 +tries=1 2>/dev/null)
+
+    record_count=$(echo "$axfr_output" | grep -Ev '^;|^$' | wc -l)
+
+    if [ "$record_count" -gt 1 ]; then
+        echo "VULNERABLE"
+        vulnerable=true
+    else
+        echo "SECURE"
+    fi
+done
+
+echo
+echo "============================"
+if $vulnerable; then
+    echo "FINAL RESULT: VULNERABLE"
+else
+    echo "FINAL RESULT: NOT VULNERABLE"
+fi
+echo "============================"
